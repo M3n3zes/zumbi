@@ -10,7 +10,41 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
+          node-vername: Build APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
           node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: mkdir -p www && cp index.html www/
+      - run: mkdir -p ~/.android && cp debug.keystore ~/.android/debug.keystore
+      - run: npm install
+      - run: npx cap add android
+      - run: |
+          if [ -f icon.png ]; then
+            mkdir -p assets
+            cp icon.png assets/icon-only.png
+            cp icon.png assets/icon-foreground.png
+            npx -y @capacitor/assets generate --android --iconBackgroundColor '#141311' --iconBackgroundColorDark '#141311'
+          fi
+      - run: npx cap sync android
+      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zumbi-rpg-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+sion: 20
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
