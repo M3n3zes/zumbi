@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zumbi RPG</title>
+<style>
+:root{--bg:#f3f0e8;--fg:#1d1c19;--c:#fff;--ac:#a31d1d;--mu:#6b675d;--bd:#d9d4c6;--ok:#2f7d3b;--wa:#b7791f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141311;--fg:#ece8dd;--c:#201f1c;--ac:#e05a4f;--mu:#a29d90;--bd:#38362f;--ok:#63b36f;--wa:#e0a84a}}
+:root[data-theme="dark"]{--bg:#141311;--fg:#ece8dd;--c:#201f1c;--ac:#e05a4f;--mu:#a29d90;--bd:#38362f;--ok:#63b36f;--wa:#e0a84a}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif}
+#app{max-width:640px;margin:0 auto;height:100%;display:flex;flex-direction:column}
+.pad{padding:12px;overflow-y:auto;flex:1}
+h1{margin:.2em 0}
+.card{background:var(--c);border:1px solid var(--bd);border-radius:10px;padding:10px;margin:8px 0}
+input,textarea,button{font:inherit;color:inherit}
+input,textarea{width:100%;background:var(--c);border:1px solid var(--bd);border-radius:8px;padding:9px}
+button{background:var(--ac);color:#fff;border:0;border-radius:8px;padding:10px 14px;cursor:pointer}
+button.g{background:var(--c);color:var(--fg);border:1px solid var(--bd)}button:disabled{opacity:.5}
+.row{display:flex;gap:8px;align-items:center}.sp{justify-content:space-between}
+.bar{height:8px;background:var(--bd);border-radius:5px;overflow:hidden}.bar i{display:block;height:100%}
+.v{display:grid;grid-template-columns:90px 1fr auto;gap:8px;align-items:center;font-size:.85rem;margin:4px 0}
+.tabs{display:flex;border-top:1px solid var(--bd);background:var(--c)}.tabs button{flex:1;background:none;color:var(--mu);border-radius:0}.tabs .on{color:var(--ac);font-weight:700}
+.m{margin:8px 0;white-space:pre-wrap}.m.p{color:var(--mu);font-style:italic}.m.s{color:var(--wa);font-size:.9rem}
+.tag{display:inline-block;border:1px solid var(--bd);border-radius:12px;padding:1px 9px;margin:2px;font-size:.85rem}
+.st{width:36px;padding:6px}.sm{padding:4px 9px;font-size:.8rem}
+label{font-size:.85rem;color:var(--mu);display:block;margin-top:8px}
+</style></head><body><div id="app"></div>
+<script>
+const L={cab:'Cabeça',tro:'Tronco',bd:'Braço dir.',be:'Braço esq.',md:'Mão dir.',me:'Mão esq.',pd:'Perna dir.',pe:'Perna esq.',jd:'Joelho dir.',je:'Joelho esq.',fd:'Pé dir.',fe:'Pé esq.'};
+const A={for:'Força',des:'Destreza',con:'Constituição',int:'Inteligência',sab:'Sabedoria',car:'Carisma'};
+const MULT={descanso:.7,normal:1,correr:3,lutar:3};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const cl=(v,a,b)=>Math.max(a,Math.min(b,+v||0));
+let S=null,tab='cena',busy=false,form={name:'',job:'',hist:'',apo:'',ini:'',at:{for:0,des:0,con:0,int:0,sab:0,car:0}};
+try{S=JSON.parse(localStorage.getItem('zumbi')||'null')}catch(e){}
+const save=()=>{try{localStorage.setItem('zumbi',JSON.stringify(S))}catch(e){}};
+const left=()=>40-Object.values(form.at).reduce((a,b)=>a+b,0);
+const dt=()=>new Date(new Date(S.ini+'T12:00:00').getTime()+S.t*60000);
+function since(a,b){let y=b.getFullYear()-a.getFullYear(),m=b.getMonth()-a.getMonth(),d=b.getDate()-a.getDate();
+ if(d<0){m--;d+=new Date(b.getFullYear(),b.getMonth(),0).getDate()}if(m<0){y--;m+=12}return y+' ano(s), '+m+' mes(es), '+d+' dia(s)'}
+function apoTxt(){const a=new Date(S.apo+'T12:00:00'),n=dt(),df=Math.floor((n-a)/864e5);
+ return df<0?'Faltam '+(-df)+' dia(s) para o apocalipse':'Dia '+df+' do apocalipse ('+since(a,n)+')'}
+function bar(n,v,c){return `<div class="v"><span>${n}</span><span class="bar"><i style="width:${cl(v,0,100)}%;background:${c}"></i></span><span>${Math.round(v)}</span></div>`}
+function create(){
+ return `<div class="pad"><h1>Zumbi RPG</h1><p style="color:var(--mu)">Crie seu sobrevivente. O app guarda o mundo e a ficha; a IA só narra.</p>
+ <label>Nome</label><input id="fn" value="${esc(form.name)}"><label>Profissão</label><input id="fj" value="${esc(form.job)}">
+ <label>História do personagem</label><textarea id="fh" rows="3">${esc(form.hist)}</textarea>
+ <label>Dia exato em que o apocalipse começa</label><input type="date" id="fa" value="${form.apo}">
+ <label>Dia em que a sua história começa (antes, no dia ou depois)</label><input type="date" id="fi" value="${form.ini}">
+ <div class="card"><div class="row sp"><b>Atributos (0 a 10)</b><span>Pontos: <b>${left()}</b></span></div>
+ ${Object.keys(A).map(k=>`<div class="row sp" style="margin:6px 0"><span>${A[k]}</span><span class="row"><button class="g st" onclick="at('${k}',-1)">−</button><b style="width:22px;text-align:center">${form.at[k]}</b><button class="g st" onclick="at('${k}',1)">+</button></span></div>`).join('')}</div>
+ <button style="width:100%" onclick="start()">Começar a sobreviver</button><button class="g" style="width:100%;margin-top:8px" onclick="keep();tab='config';render()">Configurar IA (Gemini)</button></div>`}
+function keep(){const g=i=>$(i)?.value;form.name=g('#fn')??form.name;form.job=g('#fj')??form.job;form.hist=g('#fh')??form.hist;form.apo=g('#fa')??form.apo;form.ini=g('#fi')??form.ini}
+function at(k,d){keep();const v=form.at[k]+d;if(v<0||v>10||(d>0&&left()<1))return;form.at[k]=v;render()}
+function start(){keep();if(!form.name||!form.apo||!form.ini||left()!==0){alert('Preencha nome, as duas datas e gaste os 40 pontos.');return}
+ const l={},mx={};Object.keys(L).forEach(k=>{l[k]=100;mx[k]=100});
+ S={...form.at,name:form.name,job:form.job,hist:form.hist,apo:form.apo,ini:form.ini,t:0,hunger:100,thirst:100,san:100,zt:0,zh:0,iso:0,l,mx,am:{},items:[],npcs:{},clas:{},facts:[],up:{},log:[],pend:null,dead:null};
+ save();render();turn('[INÍCIO] Abra a campanha com a cena inicial, respeitando a data e o momento do apocalipse.')}
+function render(){
+ if(tab==='config'){$('#app').innerHTML=`<div class="pad">${cfg()}<button class="g" style="width:100%;margin-top:12px" onclick="tab='cena';render()">Voltar</button></div>`;return}
+ if(!S){$('#app').innerHTML=create();return}
+ const h=`<div class="card" style="margin:8px 12px 0"><b>${esc(S.name)}</b> <span style="color:var(--mu)">${esc(S.job)}</span><br><small>${dt().toLocaleDateString('pt-BR')} · ${apoTxt()}</small>
+ ${bar('Fome',S.hunger,'var(--wa)')}${bar('Sede',S.thirst,'#3b82c4')}${bar('Sanidade',S.san,'var(--ac)')}</div>`;
+ let b='';
+ if(tab==='cena'){b=`<div class="pad" id="log">${S.log.slice(-40).map(m=>`<div class="m ${m.r}">${esc(m.t)}</div>`).join('')}${busy?'<div class="m p">O mestre está pensando...</div>':''}</div>`+
+  (S.dead?`<div class="card" style="margin:8px 12px"><b>Fim de jogo.</b> ${esc(S.dead)}<br><button style="margin-top:8px" onclick="if(confirm('Apagar e começar de novo?')){S=null;save();render()}">Novo personagem</button></div>`:
+  S.pend?`<div class="card" style="margin:8px 12px"><b>Teste:</b> ${esc(S.pend.tarefa)}<br>${A[S.pend.atr]} (${S[S.pend.atr]}) · Dificuldade ${S.pend.dc}<br><button style="margin-top:8px" ${busy?'disabled':''} onclick="roll()">Rolar d20</button></div>`:
+  `<div class="row" style="padding:8px 12px"><textarea id="in" rows="2" placeholder="O que você faz?"></textarea><button ${busy?'disabled':''} onclick="send()">Enviar</button></div>`)}
+ else if(tab==='corpo'){b=`<div class="pad">${Object.keys(L).map(k=>S.am[k]?`<div class="v"><span>${L[k]}</span><span>Amputado</span><span></span></div>`:
+  `<div class="v"><span>${L[k]}</span><span class="bar"><i style="width:${S.l[k]}%;background:${S.l[k]<30?'var(--ac)':'var(--ok)'}"></i></span><span>${Math.round(S.l[k])}${S.mx[k]<100?'/'+S.mx[k]:''} ${k!=='cab'&&k!=='tro'?`<button class="g sm" onclick="amp('${k}')">Amputar</button>`:''}</span></div>${S.l[k]<=0?'<small style="color:var(--ac)">Inutilizado</small>':''}`).join('')}</div>`}
+ else{const grp=(t,o)=>`<div class="card"><b>${t}</b><br>`+(Object.keys(o).length?Object.entries(o).map(([n,c])=>`<span class="tag">${esc(n)} · ${c}</span>`).join(''):'<small style="color:var(--mu)">Nada ainda</small>')+'</div>';
+  b=`<div class="pad"><div class="card"><b>Atributos</b><br>${Object.keys(A).map(k=>`<span class="tag">${A[k]} ${S[k]}</span>`).join('')}</div>
+  <div class="card"><b>Inventário</b><br>${S.items.length?S.items.map(i=>`<span class="tag">${esc(i)}</span>`).join(''):'<small style="color:var(--mu)">Vazio</small>'}</div>
+  ${grp('Pessoas',S.npcs)}${grp('Clãs',S.clas)}
+  <div class="card"><b>Fatos do mundo</b>${S.facts.map(f=>`<div style="font-size:.9rem">• ${esc(f)}</div>`).join('')||'<br><small style="color:var(--mu)">Nada ainda</small>'}</div></div>`}
+ $('#app').innerHTML=h+b+`<div class="tabs">${['cena','corpo','mundo','config'].map(t=>`<button class="${tab===t?'on':''}" onclick="tab='${t}';render()">${t[0].toUpperCase()+t.slice(1)}</button>`).join('')}</div>`;
+ const g=$('#log');if(g)g.scrollTop=g.scrollHeight}
+const ls=(k,d)=>{try{return localStorage.getItem(k)||d||''}catch(e){return d||''}};
+function cfg(){return `<h1>Configurar IA</h1><label>Chave de API do Gemini (fica só neste aparelho)</label><input id="ck" type="password" value="${esc(ls('zk'))}"><label>Modelo</label><input id="cm" value="${esc(ls('zm','gemini-2.5-flash'))}"><div class="row" style="margin-top:10px"><button onclick="svCfg()">Salvar</button><button class="g" onclick="testKey()">Testar chave</button></div><div id="ct" class="m s"></div>`}
+function svCfg(){try{localStorage.setItem('zk',$('#ck').value.trim());localStorage.setItem('zm',$('#cm').value.trim()||'gemini-2.5-flash')}catch(e){}$('#ct').textContent='Salvo.'}
+async function testKey(){svCfg();$('#ct').textContent='Testando...';try{await gem('Responda apenas {"ok":true}','Responda só JSON.');$('#ct').textContent='Chave funcionando.'}catch(e){$('#ct').textContent='Falhou: '+e.message}}
+async function gem(p,sys){const k=ls('zk');if(!k)throw new Error('Cole a chave do Gemini em Config.');
+ const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+ls('zm','gemini-2.5-flash')+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':k},body:JSON.stringify({systemInstruction:{parts:[{text:sys||SYS}]},contents:[{role:'user',parts:[{text:p}]}],generationConfig:{responseMimeType:'application/json',temperature:.9}})});
+ const d=await r.json();if(!r.ok)throw new Error(d.error?.message||('HTTP '+r.status));return(d.candidates?.[0]?.content?.parts||[]).map(x=>x.text||'').join('')}
+function amp(k){if(confirm('Amputar '+L[k]+'? Isso é permanente.')){S.am[k]=1;S.l[k]=0;S.mx[k]=0;S.facts.push(S.name+' amputou: '+L[k]);save();render()}}
+function send(){const v=$('#in').value.trim();if(!v||busy)return;S.log.push({r:'p',t:'> '+v});turn('[AÇÃO DO JOGADOR] '+v)}
+function roll(){const p=S.pend,r=1+Math.floor(Math.random()*20),mod=S[p.atr]-5,tot=r+mod,ok=r===20||(r!==1&&tot>=p.dc);
+ const t=`d20=${r}, modificador ${mod>=0?'+':''}${mod}, total ${tot} vs dificuldade ${p.dc}: ${ok?'SUCESSO':'FALHA'}${r===20?' CRÍTICO':r===1?' CRÍTICA':''}`;
+ S.pend=null;S.log.push({r:'s',t:'Teste de '+p.tarefa+': '+t});turn('[RESULTADO DO TESTE] '+p.tarefa+' → '+t+'. Narre as consequências.')}
+const SYS=`Você é o mestre de um RPG de sobrevivência zumbi, sandbox, em português. Narre em 2 a 4 parágrafos curtos, sem listar números. Você NÃO controla os números: o app valida e aplica só o que você propõe. Respeite o ESTADO e os FATOS: não invente itens que o personagem não tem, não esqueça ferimentos, fome, sede ou aliados. O mundo é natural: personagem forte ou habilidoso tem mais facilidade (dificuldade menor); considere profissão e história. Se a ação tem risco ou incerteza, peça teste com roll e NÃO narre o resultado ainda (dificuldade 1 a 30). Com sanidade baixa, aplique alucinações, paranoia ou comportamento instável proporcionais. Ferimentos: m em cab,tro,bd,be,md,me,pd,pe,jd,je,fd,fe; d negativo tira vida do membro (0 a 100); cap opcional = máximo permanente do membro após lesão irreversível (ele ainda pode ter utilidade). Responda SÓ JSON: {"texto":"","minutos":0,"atividade":"descanso|normal|correr|lutar","companhia":false,"roll":null,"dano":[],"fome":0,"sede":0,"sanidade":0,"itens":{"add":[],"rem":[]},"npcs":[{"n":"","c":"amigo|inimigo|conhecido"}],"clas":[{"n":"","c":"amigo|inimigo|conhecido"}],"fatos":[],"atributos":[]}. roll={"tarefa":"","atr":"for|des|con|int|sab|car","dc":10}. "minutos" é o tempo que passou na cena. "companhia" é true se o personagem esteve com outras pessoas. "fome" e "sede" somam (comer e beber sobem). "fatos" são fatos novos e duráveis, curtos. "atributos" só em marcos raros: [{"a":"for","d":1}].`;
+function brief(){const l={};Object.keys(L).forEach(k=>{if(S.am[k])l[k]='amputado';else if(S.l[k]<100||S.mx[k]<100)l[k]=Math.round(S.l[k])+(S.mx[k]<100?'/máx '+S.mx[k]:'')});
+ return JSON.stringify({nome:S.name,profissao:S.job,historia:S.hist,data:dt().toLocaleDateString('pt-BR'),apocalipse:apoTxt(),atributos:Object.fromEntries(Object.keys(A).map(k=>[k,S[k]])),fome:Math.round(S.hunger),sede:Math.round(S.thirst),sanidade:Math.round(S.san),dias_isolado:Math.round(S.iso),membros_feridos:l,inventario:S.items,pessoas:S.npcs,clas:S.clas,fatos:S.facts.slice(-60)})}
+async function turn(txt){
+ busy=true;render();
+ try{
+  const hist=S.log.slice(-6).map(m=>m.t).join('\n');
+  const s=await gem('ESTADO: '+brief()+'\nÚLTIMAS CENAS:\n'+hist+'\n'+txt),j=JSON.parse(s.slice(s.indexOf('{'),s.lastIndexOf('}')+1));
+  apply(j)
+ }catch(e){S.log.push({r:'s',t:'Erro: '+(e.message||e.code||e)+' Tente de novo.'})}
+ busy=false;save();render()}
+function apply(j){
+ S.log.push({r:'m',t:String(j.texto||'')});
+ const mins=cl(j.minutos,0,43200),d=mins/1440,mu=(MULT[j.atividade]||1)*(1-(S.con-5)*.03);
+ S.t+=mins;S.thirst=cl(S.thirst-40*d*mu+cl(j.sede,-100,100),0,100);S.hunger=cl(S.hunger-10*d*mu+cl(j.fome,-100,100),0,100);
+ S.zt=S.thirst<=0?S.zt+d:0;S.zh=S.hunger<=0?S.zh+d:0;
+ const prev=S.iso;S.iso=j.companhia?0:S.iso+d;
+ S.san=cl(S.san-.5*Math.max(0,S.iso-Math.max(7,prev))+cl(j.sanidade,-100,100),0,100);
+ (j.dano||[]).forEach(x=>{if(!L[x.m]||S.am[x.m])return;if(x.cap!=null)S.mx[x.m]=Math.min(S.mx[x.m],cl(x.cap,0,100));S.l[x.m]=cl(S.l[x.m]+cl(x.d,-100,100),0,S.mx[x.m])});
+ const it=j.itens||{};(it.add||[]).forEach(i=>S.items.push(String(i)));
+ (it.rem||[]).forEach(i=>{const k=S.items.findIndex(x=>x.toLowerCase()===String(i).toLowerCase());if(k>=0)S.items.splice(k,1);else S.log.push({r:'s',t:'(Item que você não tem foi ignorado: '+i+')'})});
+ const cat=c=>['amigo','inimigo','conhecido'].includes(c);
+ (j.npcs||[]).forEach(x=>{if(x.n&&cat(x.c))S.npcs[x.n]=x.c});(j.clas||[]).forEach(x=>{if(x.n&&cat(x.c))S.clas[x.n]=x.c});
+ (j.fatos||[]).forEach(f=>S.facts.push(String(f)));S.facts=S.facts.slice(-120);
+ (j.atributos||[]).forEach(x=>{if(A[x.a]&&x.d>0&&S.t-(S.up[x.a]??-1e9)>=7*1440){S[x.a]++;S.up[x.a]=S.t;S.log.push({r:'s',t:A[x.a]+' aumentou para '+S[x.a]})}});
+ const r=j.roll;S.pend=r&&A[r.atr]?{tarefa:String(r.tarefa||'Teste'),atr:r.atr,dc:cl(r.dc,1,30)}:null;
+ if(S.l.cab<=0)S.dead='Ferimento fatal na cabeça.';else if(S.l.tro<=0)S.dead='Ferimento fatal no tronco.';
+ else if(S.zt>=3)S.dead='Morreu de sede.';else if(S.zh>=21)S.dead='Morreu de fome.';
+ if(S.dead)S.pend=null}
+render();
+</script></body></html>
